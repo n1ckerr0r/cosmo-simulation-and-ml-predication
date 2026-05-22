@@ -1,6 +1,6 @@
 package physics
 
-// Step симулирет шаг во времени
+// Step продвигает все тела на один шаг времени с учётом текущих ускорений.
 func Step(bodies []Body, dt float64) []Body {
 	n := len(bodies)
 
@@ -22,5 +22,4 @@ func Step(bodies []Body, dt float64) []Body {
 	}
 
 	return bodies
-} 
-
+}
