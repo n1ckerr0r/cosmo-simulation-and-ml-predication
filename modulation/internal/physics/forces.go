@@ -1,9 +1,9 @@
 package physics
 
+// G — гравитационная постоянная, используемая в симуляции.
 const G = 6.67430e-11
 
-// CalculateAccelerations подсчитывает как все тела действуют друг на друга
-// Возвращает вектор новых ускорейний тел
+// CalculateAccelerations возвращает гравитационное ускорение для каждого тела.
 func CalculateAccelerations(bodies []Body) []Vector {
 
 	n := len(bodies)
