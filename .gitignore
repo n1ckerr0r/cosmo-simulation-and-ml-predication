@@ -31,7 +31,8 @@ go.work.sum
 .idea/
 .vscode/
 
-
+# ml
+.ipynb_checkpoints/
 
 # Unity
 [Ll]ibrary/
@@ -43,7 +44,6 @@ go.work.sum
 UserSettings/
 MemoryCaptures/
 .vs/
-
 
 *.csproj
 *.sln
