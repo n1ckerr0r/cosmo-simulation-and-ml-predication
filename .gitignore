@@ -52,3 +52,6 @@ MemoryCaptures/
 *.booproj
 *.svd
 *.pdb
+
+# Nixos
+shell.nix
