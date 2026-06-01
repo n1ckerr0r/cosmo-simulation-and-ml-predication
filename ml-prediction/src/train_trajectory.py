@@ -1,207 +1,603 @@
+from __future__ import annotations
+
+import argparse
+import json
+import pickle
+from dataclasses import dataclass
 from pathlib import Path
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.neighbors import KNeighborsRegressor
-from sklearn.metrics import mean_absolute_error, mean_squared_error
-from sklearn.preprocessing import StandardScaler
 
-from dataset import DATASET_FILENAMES, DATA_DIR, FEATURE_COLUMNS, COORDINATE_COLUMNS
+from dataset import (
+    DATASET_FILENAMES,
+    DT_BY_SCENARIO,
+    FEATURE_COLUMNS,
+    POSITION_COLUMNS,
+    PROJECT_ROOT,
+    TARGET_COLUMNS,
+    VISUALIZATION_DIR,
+    create_feature_frame,
+    dataset_exists,
+    iter_dataset_chunks,
+    read_dataset,
+    sample_dataset_rows,
+    scenario_id_from_filename,
+    scenario_name_from_filename,
+)
 
 
-# Сколько будущих шагов предсказываем.
-HORIZON = 30
-
-# Интервал между предсказываемыми будущими шагами.
-STEP_INTERVAL = 10
-
-# Сколько строк брать от каждого тела для компактной локальной модели.
-MAX_ROWS_PER_BODY = 2_500
-
-# Первые шаги всегда нужны для сравнения прогноза 0..300.
-ALWAYS_KEEP_FIRST_ROWS = 400
-
-# Корень ML-проекта.
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-# Папка для промежуточных результатов.
-INTERMEDIATE_DIR = PROJECT_ROOT / "intermediate-result"
-
-# Папка для моделей.
 MODEL_DIR = PROJECT_ROOT / "models"
+PREDICTION_DIR = PROJECT_ROOT / "predictions"
+VISUALIZATION_DATA_DIR = VISUALIZATION_DIR / "data"
+
+TRAIN_COLUMNS = [
+    "step",
+    *FEATURE_COLUMNS,
+    *TARGET_COLUMNS,
+]
 
 
-def iter_prepared_datasets():
-    """
-    Загружает каждый сценарий и каждое тело отдельным блоком X/y.
-    """
+class Standardizer:
+    def fit(self, X: np.ndarray) -> "Standardizer":
+        self.mean_ = X.mean(axis=0)
+        self.scale_ = X.std(axis=0)
+        self.scale_[self.scale_ == 0] = 1.0
+        return self
 
-    future_steps = [h * STEP_INTERVAL for h in range(1, HORIZON + 1)]
-    max_shift = future_steps[-1]
-    target_columns = [
-        f"future_{coord}_{future_step}"
-        for future_step in future_steps
-        for coord in COORDINATE_COLUMNS
-    ]
-    source_columns = sorted(
-        set(["step", *[column for column in FEATURE_COLUMNS if column != "scenario_id"]])
-    )
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        return (X - self.mean_) / self.scale_
 
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        return self.fit(X).transform(X)
+
+
+class RidgeDeltaModel:
+    def __init__(self, name: str, alpha: float = 1.0, polynomial: bool = False):
+        self.name = name
+        self.alpha = alpha
+        self.polynomial = polynomial
+        self.scaler = Standardizer()
+
+    def _expand(self, X: np.ndarray) -> np.ndarray:
+        if not self.polynomial:
+            return X
+
+        selected = X[:, : min(12, X.shape[1])]
+        return np.hstack([X, selected * selected])
+
+    def fit(self, X: np.ndarray, y_delta: np.ndarray) -> "RidgeDeltaModel":
+        expanded = self._expand(X)
+        scaled = self.scaler.fit_transform(expanded)
+        design = np.c_[np.ones(len(scaled)), scaled]
+        regularizer = self.alpha * np.eye(design.shape[1])
+        regularizer[0, 0] = 0
+        self.coef_ = np.linalg.solve(
+            design.T @ design + regularizer,
+            design.T @ y_delta,
+        )
+        return self
+
+    def predict_delta(self, X: np.ndarray) -> np.ndarray:
+        expanded = self._expand(X)
+        scaled = self.scaler.transform(expanded)
+        design = np.c_[np.ones(len(scaled)), scaled]
+        return design @ self.coef_
+
+    def predict_next(self, frame: pd.DataFrame) -> np.ndarray:
+        X = frame[FEATURE_COLUMNS].to_numpy(dtype="float64")
+        current = frame[POSITION_COLUMNS].to_numpy(dtype="float64")
+        return current + self.predict_delta(X)
+
+    def export_for_browser(self) -> dict:
+        return {
+            "name": self.name,
+            "alpha": self.alpha,
+            "polynomial": self.polynomial,
+            "featureColumns": FEATURE_COLUMNS,
+            "positionColumns": POSITION_COLUMNS,
+            "mean": self.scaler.mean_.tolist(),
+            "scale": self.scaler.scale_.tolist(),
+            "coef": self.coef_.tolist(),
+            "expandedFeatureCount": int(len(self.scaler.mean_)),
+        }
+
+
+class VelocityBaseline:
+    name = "velocity_baseline"
+
+    def fit(self, X: np.ndarray, y_delta: np.ndarray) -> "VelocityBaseline":
+        return self
+
+    def predict_delta(self, X: np.ndarray) -> np.ndarray:
+        scenario_ids = X[:, FEATURE_COLUMNS.index("scenario_id")].astype(int)
+        vx = X[:, FEATURE_COLUMNS.index("vx")]
+        vy = X[:, FEATURE_COLUMNS.index("vy")]
+        vz = X[:, FEATURE_COLUMNS.index("vz")]
+        ax = X[:, FEATURE_COLUMNS.index("ax")]
+        ay = X[:, FEATURE_COLUMNS.index("ay")]
+        az = X[:, FEATURE_COLUMNS.index("az")]
+        dt = np.array([DT_BY_SCENARIO.get(int(sid), 0.01) for sid in scenario_ids])
+        return np.c_[
+            vx * dt + 0.5 * ax * dt * dt,
+            vy * dt + 0.5 * ay * dt * dt,
+            vz * dt + 0.5 * az * dt * dt,
+        ]
+
+    def predict_next(self, frame: pd.DataFrame) -> np.ndarray:
+        X = frame[FEATURE_COLUMNS].to_numpy(dtype="float64")
+        current = frame[POSITION_COLUMNS].to_numpy(dtype="float64")
+        return current + self.predict_delta(X)
+
+    def export_for_browser(self) -> dict:
+        return {
+            "name": self.name,
+            "type": "velocity_baseline",
+            "featureColumns": FEATURE_COLUMNS,
+            "dtByScenario": DT_BY_SCENARIO,
+            "defaultDt": 0.01,
+        }
+
+
+class MeanDeltaByBodyModel:
+    name = "mean_delta_by_scenario_body"
+
+    def fit(self, frame: pd.DataFrame) -> "MeanDeltaByBodyModel":
+        delta = (
+            frame[TARGET_COLUMNS].to_numpy(dtype="float64")
+            - frame[POSITION_COLUMNS].to_numpy(dtype="float64")
+        )
+        keys = frame[["scenario_id", "body"]].astype(int).to_numpy()
+        self.global_delta_ = delta.mean(axis=0)
+        self.lookup_ = {}
+        for scenario_id, body in sorted({tuple(row) for row in keys}):
+            mask = (keys[:, 0] == scenario_id) & (keys[:, 1] == body)
+            self.lookup_[(int(scenario_id), int(body))] = delta[mask].mean(axis=0)
+        return self
+
+    def predict_next(self, frame: pd.DataFrame) -> np.ndarray:
+        current = frame[POSITION_COLUMNS].to_numpy(dtype="float64")
+        deltas = []
+        for _, row in frame.iterrows():
+            key = (int(row["scenario_id"]), int(row["body"]))
+            deltas.append(self.lookup_.get(key, self.global_delta_))
+        return current + np.vstack(deltas)
+
+
+@dataclass
+class Evaluation:
+    model_name: str
+    mae: float
+    rmse: float
+    r2: float
+    max_error: float
+    radius_mae: float
+
+
+def split_train_validation(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    frame = frame.sort_values(["scenario_id", "body", "step"]).reset_index(drop=True)
+    train_parts = []
+    validation_parts = []
+    for _, group in frame.groupby(["scenario_id", "body"], sort=True):
+        split_at = max(1, int(len(group) * 0.8))
+        train_parts.append(group.iloc[:split_at])
+        validation_parts.append(group.iloc[split_at:])
+    return pd.concat(train_parts), pd.concat(validation_parts)
+
+
+def build_training_frame(max_rows_per_dataset: int) -> pd.DataFrame:
+    frames = []
     for filename in DATASET_FILENAMES:
-        print(f"Загрузка датасета: {filename}")
-        scenario_id = int(filename.split("_", 1)[0])
-        df = pd.read_csv(DATA_DIR / filename, usecols=source_columns)
-        df["scenario_id"] = scenario_id
-        df = df.dropna()
+        if not dataset_exists(filename):
+            print(f"skip missing dataset: {filename}")
+            continue
+        print(f"sampling {filename}")
+        sampled = sample_dataset_rows(
+            filename,
+            max_rows=max_rows_per_dataset,
+            usecols=TRAIN_COLUMNS,
+        )
+        sampled = sampled.dropna()
+        frames.append(sampled)
+        print(f"  rows: {len(sampled)}")
 
-        for body, body_df in df.groupby("body", sort=True):
-            body_df = body_df.sort_values("step")
-            if len(body_df) <= max_shift:
-                print(f"  пропуск body={body}: строк меньше {max_shift}")
-                continue
-
-            row_count = len(body_df) - max_shift
-            X = body_df.iloc[:row_count][FEATURE_COLUMNS].to_numpy(dtype="float32")
-            coords = body_df[COORDINATE_COLUMNS].to_numpy(dtype="float32")
-            y = np.hstack(
-                [coords[future_step : future_step + row_count] for future_step in future_steps]
-            ).astype("float32", copy=False)
-
-            yield filename, int(body), X, y, target_columns
+    if not frames:
+        raise RuntimeError("No datasets found for training.")
+    return pd.concat(frames, ignore_index=True)
 
 
-def sample_rows(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Берет компактную, но покрывающую весь сценарий выборку строк.
-    """
-
-    if len(X) <= MAX_ROWS_PER_BODY:
-        return X, y
-
-    first_count = min(ALWAYS_KEEP_FIRST_ROWS, len(X))
-    remaining_count = MAX_ROWS_PER_BODY - first_count
-    first_indices = np.arange(first_count)
-    tail_indices = np.linspace(
-        first_count,
-        len(X) - 1,
-        remaining_count,
-        dtype=int,
+def fit_models(train: pd.DataFrame) -> list:
+    X = train[FEATURE_COLUMNS].to_numpy(dtype="float64")
+    y_delta = (
+        train[TARGET_COLUMNS].to_numpy(dtype="float64")
+        - train[POSITION_COLUMNS].to_numpy(dtype="float64")
     )
-    indices = np.unique(np.concatenate([first_indices, tail_indices]))
+    models = [
+        VelocityBaseline().fit(X, y_delta),
+        MeanDeltaByBodyModel().fit(train),
+        RidgeDeltaModel("ridge_delta", alpha=0.5).fit(X, y_delta),
+        RidgeDeltaModel("polynomial_ridge_delta", alpha=3.0, polynomial=True).fit(
+            X,
+            y_delta,
+        ),
+    ]
+    return models
 
-    return X[indices], y[indices]
+
+def evaluate_model(model, frame: pd.DataFrame) -> Evaluation:
+    real = frame[TARGET_COLUMNS].to_numpy(dtype="float64")
+    predicted = model.predict_next(frame)
+    error = predicted - real
+    mae = float(np.mean(np.abs(error)))
+    rmse = float(np.sqrt(np.mean(error * error)))
+    max_error = float(np.max(np.linalg.norm(error, axis=1)))
+    total = float(np.sum((real - real.mean(axis=0)) ** 2))
+    residual = float(np.sum(error * error))
+    r2 = 1 - residual / total if total else 0.0
+    real_radius = np.linalg.norm(real, axis=1)
+    predicted_radius = np.linalg.norm(predicted, axis=1)
+    radius_mae = float(np.mean(np.abs(predicted_radius - real_radius)))
+    return Evaluation(model.name, mae, rmse, r2, max_error, radius_mae)
+
+
+def pick_best_model(models: list, validation: pd.DataFrame):
+    scored = [(model, evaluate_model(model, validation)) for model in models]
+    scored.sort(key=lambda item: item[1].rmse)
+    return scored[0][0], [score for _, score in scored]
+
+
+def estimate_cycle_length(group: pd.DataFrame) -> int:
+    if len(group) < 12:
+        return len(group)
+
+    rel_x = group["rel_x"].to_numpy(dtype="float64")
+    rel_y = group["rel_y"].to_numpy(dtype="float64")
+    angles = np.unwrap(np.arctan2(rel_y, rel_x))
+    delta = np.abs(angles - angles[0])
+    crossings = np.flatnonzero(delta >= 2 * np.pi)
+    if len(crossings):
+        return int(max(8, crossings[0] + 1))
+    return int(max(8, min(len(group), len(group) // 2)))
+
+
+def compact_rows(frame: pd.DataFrame, max_points: int) -> pd.DataFrame:
+    if len(frame) <= max_points:
+        return frame
+    indices = np.linspace(0, len(frame) - 1, max_points, dtype=int)
+    return frame.iloc[np.unique(indices)]
+
+
+def primary_orbit_body(frame: pd.DataFrame) -> int:
+    radii = (
+        frame.groupby("body")["radius_to_center"]
+        .median()
+        .sort_values(ascending=False)
+    )
+    if radii.empty:
+        return int(frame["body"].iloc[0])
+    return int(radii.index[0])
+
+
+def orbit_window_frame(
+    filename: str,
+    max_source_steps: int,
+    max_points: int,
+) -> tuple[pd.DataFrame, dict]:
+    usecols = sorted(set(["step", "body", *FEATURE_COLUMNS, *TARGET_COLUMNS]))
+    chunks = []
+    orbit_body = None
+    first_angle = None
+    cycle_step = None
+    max_step_seen = 0
+
+    for chunk in iter_dataset_chunks(filename, usecols=usecols, chunksize=120_000):
+        chunk = chunk.dropna()
+        if chunk.empty:
+            continue
+        chunks.append(chunk)
+        max_step_seen = max(max_step_seen, int(chunk["step"].max()))
+
+        preview = pd.concat(chunks, ignore_index=True)
+        if orbit_body is None and len(preview["body"].unique()) > 1:
+            orbit_body = primary_orbit_body(preview)
+
+        if orbit_body is not None:
+            body_rows = preview[preview["body"] == orbit_body].sort_values("step")
+            if len(body_rows) > 12:
+                angles = np.unwrap(
+                    np.arctan2(
+                        body_rows["rel_y"].to_numpy(dtype="float64"),
+                        body_rows["rel_x"].to_numpy(dtype="float64"),
+                    )
+                )
+                if first_angle is None:
+                    first_angle = float(angles[0])
+                delta = np.abs(angles - first_angle)
+                crossings = np.flatnonzero(delta >= 2 * np.pi)
+                if len(crossings):
+                    cycle_step = int(body_rows.iloc[int(crossings[0])]["step"])
+                    break
+
+        if max_step_seen >= max_source_steps:
+            break
+
+    if not chunks:
+        raise RuntimeError(f"No visualization rows loaded for {filename}")
+
+    frame = pd.concat(chunks, ignore_index=True).sort_values(["step", "body"])
+    if cycle_step is not None:
+        frame = frame[frame["step"] <= cycle_step]
+        orbit_status = "full_orbit"
+    else:
+        frame = frame[frame["step"] <= min(max_source_steps, int(frame["step"].max()))]
+        orbit_status = "open_path"
+
+    unique_steps = np.array(sorted(frame["step"].unique()))
+    if len(unique_steps) > max_points:
+        selected_steps = set(np.linspace(0, len(unique_steps) - 1, max_points, dtype=int))
+        keep_steps = {int(unique_steps[index]) for index in selected_steps}
+        frame = frame[frame["step"].isin(keep_steps)]
+
+    metadata = {
+        "orbitBody": int(orbit_body if orbit_body is not None else frame["body"].iloc[0]),
+        "orbitStatus": orbit_status,
+        "cycleStep": cycle_step,
+        "sourceSteps": int(len(unique_steps)),
+        "exportedSteps": int(frame["step"].nunique()),
+    }
+    return frame.reset_index(drop=True), metadata
+
+
+def fixed_bodies_for_scenario(scenario_id: int) -> set[int]:
+    if scenario_id == 6:
+        return {0}
+    return set()
+
+
+def calculate_accelerations_np(positions: np.ndarray, masses: np.ndarray) -> np.ndarray:
+    accelerations = np.zeros_like(positions)
+    for i in range(len(positions)):
+        for j in range(i + 1, len(positions)):
+            diff = positions[j] - positions[i]
+            dist = np.linalg.norm(diff) + 1e-9
+            direction_factor = diff / (dist * dist * dist)
+            accelerations[i] += 6.67430e-11 * masses[j] * direction_factor
+            accelerations[j] -= 6.67430e-11 * masses[i] * direction_factor
+    return accelerations
+
+
+def velocity_rollout_from_initial_state(
+    frame: pd.DataFrame,
+    scenario_id: int,
+    selected_steps: list[int],
+) -> dict[int, np.ndarray]:
+    dt = DT_BY_SCENARIO[scenario_id]
+    fixed_bodies = fixed_bodies_for_scenario(scenario_id)
+    first_step = int(min(selected_steps))
+    last_step = int(max(selected_steps))
+    initial = (
+        frame[frame["step"] == first_step]
+        .sort_values("body")
+        .copy()
+        .reset_index(drop=True)
+    )
+
+    body_ids = initial["body"].astype(int).to_numpy()
+    masses = initial["mass"].to_numpy(dtype="float64")
+    positions = initial[POSITION_COLUMNS].to_numpy(dtype="float64")
+    velocities = initial[["vx", "vy", "vz"]].to_numpy(dtype="float64")
+    initial_positions = positions.copy()
+    initial_velocities = velocities.copy()
+    fixed_indices = [i for i, body_id in enumerate(body_ids) if body_id in fixed_bodies]
+    accelerations = calculate_accelerations_np(positions, masses)
+
+    selected = set(int(step) for step in selected_steps)
+    recorded: dict[int, np.ndarray] = {first_step: positions.copy()}
+
+    for step in range(first_step + 1, last_step + 1):
+        positions = positions + velocities * dt + 0.5 * accelerations * dt * dt
+        next_accelerations = calculate_accelerations_np(positions, masses)
+        velocities = velocities + next_accelerations * dt
+        accelerations = next_accelerations
+
+        for index in fixed_indices:
+            positions[index] = initial_positions[index]
+            velocities[index] = initial_velocities[index]
+            accelerations[index] = 0
+
+        if step in selected:
+            recorded[step] = positions.copy()
+
+    return recorded
+
+
+def rollout_from_initial_state(
+    model,
+    frame: pd.DataFrame,
+    scenario_id: int,
+    selected_steps: list[int],
+) -> dict[int, np.ndarray]:
+    if isinstance(model, VelocityBaseline):
+        return velocity_rollout_from_initial_state(frame, scenario_id, selected_steps)
+
+    dt = DT_BY_SCENARIO[scenario_id]
+    fixed_bodies = fixed_bodies_for_scenario(scenario_id)
+    first_step = int(min(selected_steps))
+    last_step = int(max(selected_steps))
+    initial = (
+        frame[frame["step"] == first_step]
+        .sort_values("body")
+        .copy()
+        .reset_index(drop=True)
+    )
+    if initial.empty:
+        raise RuntimeError("Initial state is empty for rollout.")
+
+    state = initial[["body", "mass", "x", "y", "z", "vx", "vy", "vz", "scenario_id"]].copy()
+    initial_fixed = {
+        int(row["body"]): row[["x", "y", "z", "vx", "vy", "vz"]].to_numpy(dtype="float64")
+        for _, row in state.iterrows()
+        if int(row["body"]) in fixed_bodies
+    }
+
+    selected = set(int(step) for step in selected_steps)
+    recorded: dict[int, np.ndarray] = {
+        first_step: state[POSITION_COLUMNS].to_numpy(dtype="float64").copy()
+    }
+
+    for step in range(first_step + 1, last_step + 1):
+        features = create_feature_frame(state)
+        next_positions = model.predict_next(features)
+        previous_positions = state[POSITION_COLUMNS].to_numpy(dtype="float64")
+        next_velocity = (next_positions - previous_positions) / dt
+
+        state[["x", "y", "z"]] = next_positions
+        state[["vx", "vy", "vz"]] = next_velocity
+
+        for body_id, fixed_values in initial_fixed.items():
+            mask = state["body"].astype(int) == body_id
+            state.loc[mask, ["x", "y", "z", "vx", "vy", "vz"]] = fixed_values
+
+        if step in selected:
+            recorded[step] = state[POSITION_COLUMNS].to_numpy(dtype="float64").copy()
+
+    return recorded
+
+
+def create_visualization_payload(model, metrics: list[Evaluation], max_points: int) -> dict:
+    scenarios = []
+    for filename in DATASET_FILENAMES:
+        if not dataset_exists(filename):
+            continue
+
+        print(f"exporting visualization rows for {filename}")
+        df, metadata = orbit_window_frame(
+            filename,
+            max_source_steps=250_000,
+            max_points=max_points,
+        )
+        df = df.sort_values(["step", "body"])
+        selected_steps = [int(step) for step in sorted(df["step"].unique())]
+        scenario_id = scenario_id_from_filename(filename)
+        rollout = rollout_from_initial_state(
+            model,
+            df,
+            scenario_id,
+            selected_steps,
+        )
+
+        bodies = []
+        for body_index, (body_id, group) in enumerate(df.groupby("body", sort=True)):
+            group = group.sort_values("step")
+            cycle_length = estimate_cycle_length(group)
+            predicted = np.vstack(
+                [
+                    rollout[int(step)][body_index]
+                    for step in group["step"].astype(int).to_numpy()
+                ]
+            )
+            cycle = predicted[:cycle_length]
+            cycled = np.vstack([cycle[i % len(cycle)] for i in range(len(group))])
+            bodies.append(
+                {
+                    "body": int(body_id),
+                    "mass": float(group["mass"].iloc[0]),
+                    "cycleLength": int(cycle_length),
+                    "initial": group.iloc[0][["x", "y", "z", "vx", "vy", "vz"]]
+                    .round(6)
+                    .to_dict(),
+                    "real": group[["x", "y", "z"]].round(6).values.tolist(),
+                    "predicted": np.round(predicted, 6).tolist(),
+                    "cycled": np.round(cycled, 6).tolist(),
+                }
+            )
+
+        scenarios.append(
+            {
+                "id": scenario_id,
+                "name": scenario_name_from_filename(filename),
+                "dt": DT_BY_SCENARIO[scenario_id],
+                "points": int(len(df["step"].drop_duplicates())),
+                "predictionMode": "rollout_from_initial_state",
+                **metadata,
+                "bodies": bodies,
+            }
+        )
+
+    return {
+        "bestModel": model.name,
+        "metrics": [evaluation.__dict__ for evaluation in metrics],
+        "scenarios": scenarios,
+    }
+
+
+def save_artifacts(model, models: list, metrics: list[Evaluation], payload: dict) -> None:
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    PREDICTION_DIR.mkdir(parents=True, exist_ok=True)
+    VISUALIZATION_DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    with (MODEL_DIR / "trajectory_models.pkl").open("wb") as file:
+        pickle.dump({"best_model": model, "models": models, "metrics": metrics}, file)
+
+    with (MODEL_DIR / "browser_model.json").open("w", encoding="utf-8") as file:
+        if isinstance(model, (RidgeDeltaModel, VelocityBaseline)):
+            json.dump(model.export_for_browser(), file, indent=2)
+        else:
+            ridge = next(item for item in models if isinstance(item, RidgeDeltaModel))
+            browser_model = ridge.export_for_browser()
+            browser_model["note"] = f"{model.name} is not browser-portable; using ridge."
+            json.dump(browser_model, file, indent=2)
+        file.write("\n")
+
+    with (PREDICTION_DIR / "metrics.json").open("w", encoding="utf-8") as file:
+        json.dump([evaluation.__dict__ for evaluation in metrics], file, indent=2)
+        file.write("\n")
+
+    with (VISUALIZATION_DATA_DIR / "trajectories.json").open(
+        "w",
+        encoding="utf-8",
+    ) as file:
+        json.dump(payload, file, ensure_ascii=False)
+        file.write("\n")
+
+    browser_model = json.loads((MODEL_DIR / "browser_model.json").read_text())
+    with (VISUALIZATION_DATA_DIR / "model.json").open("w", encoding="utf-8") as file:
+        json.dump(browser_model, file)
+        file.write("\n")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train trajectory ML models.")
+    parser.add_argument("--max-rows-per-dataset", type=int, default=20_000)
+    parser.add_argument("--max-visualization-points", type=int, default=3_600)
+    return parser.parse_args()
 
 
 def main() -> None:
-    """
-    Обучает модель предсказания траектории.
-    """
+    args = parse_args()
+    frame = build_training_frame(args.max_rows_per_dataset)
+    train, validation = split_train_validation(frame)
+    models = fit_models(train)
+    best_model, metrics = pick_best_model(models, validation)
 
-    # Создаем папки, если их нет.
-    INTERMEDIATE_DIR.mkdir(parents=True, exist_ok=True)
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-
-    print("Подготовка scaler'ов и обучающей выборки по всем датасетам...")
-
-    x_scaler = StandardScaler()
-    y_scaler = StandardScaler()
-    target_columns = None
-    total_rows = 0
-    sampled_x_parts = []
-    sampled_y_parts = []
-
-    for filename, body, X, y, current_target_columns in iter_prepared_datasets():
-        x_scaler.partial_fit(X)
-        y_scaler.partial_fit(y)
-        X_sample, y_sample = sample_rows(X, y)
-        sampled_x_parts.append(X_sample)
-        sampled_y_parts.append(y_sample)
-        target_columns = current_target_columns
-        total_rows += len(X)
+    print("\nmodel metrics:")
+    for item in metrics:
         print(
-            f"  {filename}, body={body}:",
-            f"{len(X)} строк всего,",
-            f"{len(X_sample)} строк в модели",
+            f"  {item.model_name}: "
+            f"MAE={item.mae:.6g} RMSE={item.rmse:.6g} "
+            f"R2={item.r2:.6g} radius_MAE={item.radius_mae:.6g} "
+            f"max_error={item.max_error:.6g}"
         )
+    print(f"\nbest model: {best_model.name}")
 
-    if target_columns is None:
-        raise RuntimeError("Не найдено строк для обучения.")
-
-    print("Всего строк для обучения:", total_rows)
-    print("Количество target колонок:", len(target_columns))
-
-    X_train = np.vstack(sampled_x_parts)
-    y_train = np.vstack(sampled_y_parts)
-    X_train_scaled = x_scaler.transform(X_train).astype("float32")
-    y_train_scaled = y_scaler.transform(y_train).astype("float32")
-
-    print("Размер компактной обучающей выборки X:", X_train_scaled.shape)
-    print("Размер компактной обучающей выборки y:", y_train_scaled.shape)
-
-    model = KNeighborsRegressor(
-        n_neighbors=1,
-        weights="distance",
-        algorithm="auto",
-        metric="euclidean",
-        n_jobs=4,
+    payload = create_visualization_payload(
+        best_model,
+        metrics,
+        max_points=args.max_visualization_points,
     )
-
-    print("Обучение локальной KNN-модели...")
-    model.fit(X_train_scaled, y_train_scaled)
-
-    print("Подсчет ошибок на последних точках каждого сценария...")
-
-    predicted_parts = []
-    real_parts = []
-
-    for filename, body, X, y, _ in iter_prepared_datasets():
-        sample_size = min(2_000, len(X))
-        X_sample = X[-sample_size:]
-        y_sample = y[-sample_size:]
-        predicted_scaled = model.predict(x_scaler.transform(X_sample).astype("float32"))
-        predicted_parts.append(y_scaler.inverse_transform(predicted_scaled))
-        real_parts.append(y_sample)
-        print(f"  оценка: {filename}, body={body}, строк={sample_size}")
-
-    predicted = np.vstack(predicted_parts)
-    real = np.vstack(real_parts)
-
-    mae = mean_absolute_error(real, predicted)
-    mse = mean_squared_error(real, predicted)
-    rmse = np.sqrt(mse)
-
-    print("MAE:", mae)
-    print("MSE:", mse)
-    print("RMSE:", rmse)
-
-    print("Сохранение модели...")
-
-    # Сохраняем модель.
-    joblib.dump(
-        model,
-        MODEL_DIR / "trajectory_random_forest.joblib",
-    )
-
-    # Сохраняем scaler входных данных.
-    joblib.dump(
-        x_scaler,
-        MODEL_DIR / "trajectory_x_scaler.joblib",
-    )
-
-    # Сохраняем scaler выходных данных.
-    joblib.dump(
-        y_scaler,
-        MODEL_DIR / "trajectory_y_scaler.joblib",
-    )
-
-    # Сохраняем список target колонок.
-    joblib.dump(
-        target_columns,
-        MODEL_DIR / "trajectory_target_columns.joblib",
-    )
-
-    print("Модель успешно сохранена.")
+    save_artifacts(best_model, models, metrics, payload)
+    print(f"saved models: {MODEL_DIR}")
+    print(f"saved browser data: {VISUALIZATION_DATA_DIR}")
 
 
 if __name__ == "__main__":
