@@ -1,0 +1,73 @@
+name: Build and Deploy WebGL
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'UnityVisualizer/**'
+      - '.github/workflows/unity-webgl-deploy.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build WebGL
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Restore Library cache
+        uses: actions/cache@v4
+        with:
+          path: UnityVisualizer/Library
+          key: Library-WebGL-${{ hashFiles('UnityVisualizer/Assets/**', 'UnityVisualizer/Packages/**', 'UnityVisualizer/ProjectSettings/**') }}
+          restore-keys: |
+            Library-WebGL-
+
+      - name: Build Unity (WebGL)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: UnityVisualizer
+          targetPlatform: WebGL
+          buildName: GravityVisualizer
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebGL-Build
+          path: build/WebGL
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WebGL-Build
+          path: ./public
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./public/WebGL
+
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

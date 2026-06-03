@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ue="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="Root" class="root" picking-mode="Ignore" style="flex-grow: 1;">
+
+        <!-- Main Menu -->
+        <ui:VisualElement name="MainMenu" class="menu">
+            <ui:VisualElement class="menu-content">
+                <ui:Label text="★ GRAVITY SIMULATION VISUALIZER" class="menu-title" />
+                <ui:Label text="Выберите симуляцию" class="menu-subtitle" />
+                <ui:ScrollView name="ScenarioListScroll" class="scenario-scroll">
+                    <ui:VisualElement name="ScenarioList" class="scenario-list" />
+                </ui:ScrollView>
+                <ui:Button name="LaunchButton" text="ЗАПУСТИТЬ" class="launch-btn" />
+                <ui:Label text="ЛКМ — вращение · ПКМ — перемещение · Колесо — масштаб" class="hint" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- HUD -->
+        <ui:VisualElement name="HUD" class="hud" style="display: none;">
+            <ui:VisualElement class="hud-top">
+                <ui:Button name="BackButton" text="← МЕНЮ" class="back-btn" />
+                <ui:Label name="Title" text="" class="hud-title" />
+                <ui:Label name="StepLabel" text="Step: 0 / 0" class="hud-step" />
+                <ui:Label name="SpeedLabel" text="Speed: 1×" class="hud-speed" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="hud-bottom">
+                <ui:VisualElement class="control-row">
+                    <ui:Button name="RestartButton" text="⏮ Restart" class="ctrl-btn" />
+                    <ui:Button name="PlayPauseButton" text="▶ Play" class="ctrl-btn ctrl-btn--primary" />
+                    <ui:Button name="StopButton" text="⏹ Stop" class="ctrl-btn" />
+                    <ui:Button name="LoopButton" text="🔁 Loop: ON" class="ctrl-btn" />
+                    <ui:Button name="MLButton" text="🤖 ML: OFF" class="ctrl-btn" />
+                    <ui:Button name="RealButton" text="👁 Real: ON" class="ctrl-btn" />
+                    <ui:Button name="PathsButton" text="〰 Paths: OFF" class="ctrl-btn" />
+                    <ui:Button name="AutoCamButton" text="🎥 Auto" class="ctrl-btn" />
+                    <ui:Button name="ZoomOutButton" text="−" class="ctrl-btn ctrl-btn--small" />
+                    <ui:Button name="ZoomInButton" text="+" class="ctrl-btn ctrl-btn--small" />
+                    <ui:Button name="ResetCamButton" text="⊕ Reset" class="ctrl-btn" />
+                </ui:VisualElement>
+                <ui:Slider name="Scrubber" low-value="0" high-value="1" value="0" class="scrubber" />
+                <ui:VisualElement name="SpeedButtons" class="speed-row" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="telemetry-panel">
+                <ui:Label text="ТЕЛЕМЕТРИЯ" class="telemetry-title" />
+                <ui:Label name="Telemetry" text="" class="telemetry-body" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Loading -->
+        <ui:VisualElement name="Loading" class="loading" style="display: none;">
+            <ui:VisualElement class="loading-box">
+                <ui:Label name="LoadingLabel" text="Loading..." class="loading-label" />
+                <ui:ProgressBar name="LoadingBar" value="0" low-value="0" high-value="100" class="loading-bar" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+
+    <Style src="Styles.uss" />
+</ui:UXML>

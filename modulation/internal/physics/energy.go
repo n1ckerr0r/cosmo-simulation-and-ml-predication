@@ -1,5 +1,6 @@
 package physics
 
+// KineticEnergy возвращает суммарную кинетическую энергию всех тел.
 func KineticEnergy(bodies []Body) float64 {
 	var energy float64
 
@@ -10,6 +11,7 @@ func KineticEnergy(bodies []Body) float64 {
 	return energy
 }
 
+// PotentialEnergy возвращает суммарную попарную гравитационную потенциальную энергию.
 func PotentialEnergy(bodies []Body) float64 {
 	var energy float64
 
@@ -24,7 +26,7 @@ func PotentialEnergy(bodies []Body) float64 {
 	return energy
 }
 
+// TotalEnergy возвращает сумму кинетической и потенциальной энергии системы.
 func TotalEnergy(bodies []Body) float64 {
 	return KineticEnergy(bodies) + PotentialEnergy(bodies)
 }
-

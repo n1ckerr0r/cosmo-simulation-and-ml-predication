@@ -31,7 +31,16 @@ go.work.sum
 .idea/
 .vscode/
 
+# ml
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
 
+# Editors / notes
+.obsidian/
+
+# Office temp/lock files
+~$*
 
 # Unity
 [Ll]ibrary/
@@ -44,7 +53,6 @@ UserSettings/
 MemoryCaptures/
 .vs/
 
-
 *.csproj
 *.sln
 *.user
@@ -52,3 +60,14 @@ MemoryCaptures/
 *.booproj
 *.svd
 *.pdb
+
+# Nixos
+shell.nix
+
+# Large ML artifacts — datasets live in git ONLY as split *.csv.parts/partNNN.
+# Never commit the unsplit multi-hundred-MB originals or trained models (>100MB
+# exceeds GitHub's file limit). Re-split big datasets before committing.
+*.joblib
+*.rar
+*.7z
+ml-prediction/models/

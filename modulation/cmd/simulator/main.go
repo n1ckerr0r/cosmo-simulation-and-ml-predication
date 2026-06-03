@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/n1ckerr0r/cosmo-simulation-and-ml-predictions/modulation/internal/output"
 	"github.com/n1ckerr0r/cosmo-simulation-and-ml-predictions/modulation/internal/physics"
@@ -9,37 +10,46 @@ import (
 )
 
 func main() {
-    bodies := []physics.Body{
-        {
-            Mass:     1.989e30,
-            Position: physics.Vector{X: 0, Y: 0, Z: 0},
-            Velocity: physics.Vector{X: 0, Y: 0, Z: 0},
-        },
-        {
-            Mass:     5.972e24,
-            Position: physics.Vector{X: 1.496e11, Y: 0, Z: 0},
-            Velocity: physics.Vector{X: 0, Y: 29780, Z: 0},
-        },
-    }
+	for _, scenario := range simulation.ProjectScenarios() {
+		if err := runScenario(scenario); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 
-    acc := physics.CalculateAccelerations(bodies)
-    for i := range bodies {
-        bodies[i].Acceleration = acc[i]
-    }
+	fmt.Println("Simulation finished")
+}
 
-    engine := simulation.NewEngine(bodies, 60*60)
-    writer := output.NewWriter("data/output.csv")
-    defer writer.Close()
+func runScenario(scenario simulation.Scenario) error {
+	bodies := simulation.PrepareBodies(scenario.Bodies)
+	engine := simulation.NewEngine(bodies, scenario.Dt)
+	writer, err := output.NewWriter(scenario.OutputPath)
+	if err != nil {
+		return err
+	}
 
-    steps := 24 * 365 * 3
+	var runErr error
+	engine.Run(scenario.Steps, physics.Step, func(step int, bodies []physics.Body) {
+		simulation.ApplyFixedBodies(bodies, scenario)
+		simulation.ApplyVelocityDamping(bodies, scenario.VelocityDamping)
 
-    engine.Run(steps, physics.Step, func(step int, bodies []physics.Body) {
-        if step%100 == 0 {
-            energy := physics.TotalEnergy(bodies)
-            fmt.Println("step:", step, "energy:", energy)
-        }
-        writer.Write(step, bodies)
-    })
+		if step%scenario.SampleEvery == 0 && runErr == nil {
+			runErr = writer.Write(step, bodies)
+		}
 
-    fmt.Println("Simulation finished")
+		if step%(scenario.SampleEvery*100) == 0 {
+			energy := physics.TotalEnergy(bodies)
+			fmt.Println("scenario:", scenario.Name, "step:", step, "energy:", energy)
+		}
+	})
+
+	if err := writer.Close(); err != nil && runErr == nil {
+		runErr = err
+	}
+	if runErr != nil {
+		return runErr
+	}
+
+	fmt.Println("saved:", scenario.OutputPath)
+	return nil
 }

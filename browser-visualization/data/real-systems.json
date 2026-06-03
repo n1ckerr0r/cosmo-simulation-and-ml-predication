@@ -1,0 +1,89 @@
+{
+  "note": "Scaled educational presets based on well-known systems, not high-precision ephemerides.",
+  "systems": [
+    {
+      "id": "solar-inner",
+      "name": "Solar System: inner planets",
+      "category": "Solar System",
+      "description": "Солнце, Меркурий, Венера, Земля и Марс в масштабированных единицах симулятора.",
+      "dt": 0.01,
+      "steps": 5200,
+      "bodies": [
+        { "name": "Sun", "mass": 1.348456e12, "x": 0, "y": 0, "z": 0, "vx": 0, "vy": 0, "vz": 0 },
+        { "name": "Mercury", "mass": 4.5e8, "x": 7, "y": 0, "z": 0.08, "vx": 0, "vy": 4.4, "vz": 0.02 },
+        { "name": "Venus", "mass": 1.7e9, "x": 10, "y": 0, "z": 0.05, "vx": 0, "vy": 3.5, "vz": 0.01 },
+        { "name": "Earth", "mass": 2.0e9, "x": 13, "y": 0, "z": 0, "vx": 0, "vy": 3.0, "vz": 0.02 },
+        { "name": "Mars", "mass": 7.5e8, "x": 18, "y": 0, "z": 0.11, "vx": 0, "vy": 2.55, "vz": 0.01 }
+      ]
+    },
+    {
+      "id": "earth-moon",
+      "name": "Earth and Moon",
+      "category": "Solar System",
+      "description": "Масштабированная пара Земля-Луна вокруг общего центра.",
+      "dt": 0.01,
+      "steps": 2200,
+      "bodies": [
+        { "name": "Earth", "mass": 8.2e11, "x": 0, "y": 0, "z": 0, "vx": 0, "vy": 0, "vz": 0 },
+        { "name": "Moon", "mass": 1.0e10, "x": 4, "y": 0, "z": 0.18, "vx": 0, "vy": 3.7, "vz": 0.12 }
+      ]
+    },
+    {
+      "id": "jupiter-galilean",
+      "name": "Jupiter and Galilean moons",
+      "category": "Solar System",
+      "description": "Юпитер и четыре крупных спутника: Ио, Европа, Ганимед, Каллисто.",
+      "dt": 0.006,
+      "steps": 4200,
+      "bodies": [
+        { "name": "Jupiter", "mass": 1.0e12, "x": 0, "y": 0, "z": 0, "vx": 0, "vy": 0, "vz": 0 },
+        { "name": "Io", "mass": 1.2e9, "x": 5, "y": 0, "z": 0.02, "vx": 0, "vy": 3.7, "vz": 0.04 },
+        { "name": "Europa", "mass": 8.0e8, "x": 7.5, "y": 0, "z": 0.04, "vx": 0, "vy": 3.0, "vz": 0.04 },
+        { "name": "Ganymede", "mass": 1.7e9, "x": 11, "y": 0, "z": 0.08, "vx": 0, "vy": 2.45, "vz": 0.04 },
+        { "name": "Callisto", "mass": 1.45e9, "x": 16, "y": 0, "z": 0.12, "vx": 0, "vy": 2.0, "vz": 0.04 }
+      ]
+    },
+    {
+      "id": "trappist-1",
+      "name": "TRAPPIST-1 compact planets",
+      "category": "Exoplanets",
+      "description": "Компактная масштабированная система красного карлика и семи планет.",
+      "dt": 0.004,
+      "steps": 5600,
+      "bodies": [
+        { "name": "TRAPPIST-1", "mass": 5.6e11, "x": 0, "y": 0, "z": 0, "vx": 0, "vy": 0, "vz": 0 },
+        { "name": "b", "mass": 1.5e9, "x": 5.5, "y": 0, "z": 0.02, "vx": 0, "vy": 2.6, "vz": 0.01 },
+        { "name": "c", "mass": 1.6e9, "x": 7.0, "y": 0, "z": 0.05, "vx": 0, "vy": 2.3, "vz": 0.02 },
+        { "name": "d", "mass": 8.0e8, "x": 8.7, "y": 0, "z": 0.08, "vx": 0, "vy": 2.05, "vz": 0.02 },
+        { "name": "e", "mass": 1.1e9, "x": 10.2, "y": 0, "z": 0.1, "vx": 0, "vy": 1.9, "vz": 0.02 },
+        { "name": "f", "mass": 1.3e9, "x": 12.2, "y": 0, "z": 0.11, "vx": 0, "vy": 1.72, "vz": 0.02 },
+        { "name": "g", "mass": 1.5e9, "x": 14.5, "y": 0, "z": 0.12, "vx": 0, "vy": 1.55, "vz": 0.02 },
+        { "name": "h", "mass": 5.0e8, "x": 17.5, "y": 0, "z": 0.14, "vx": 0, "vy": 1.4, "vz": 0.02 }
+      ]
+    },
+    {
+      "id": "alpha-centauri",
+      "name": "Alpha Centauri AB",
+      "category": "Stars",
+      "description": "Двойная звездная система в масштабированных единицах.",
+      "dt": 0.01,
+      "steps": 6200,
+      "bodies": [
+        { "name": "Alpha Centauri A", "mass": 8.0e11, "x": -10, "y": 0, "z": -0.2, "vx": 0, "vy": -1.75, "vz": 0.02 },
+        { "name": "Alpha Centauri B", "mass": 6.5e11, "x": 12.3, "y": 0, "z": 0.2, "vx": 0, "vy": 1.45, "vz": -0.02 }
+      ]
+    },
+    {
+      "id": "pluto-charon",
+      "name": "Pluto and Charon",
+      "category": "Dwarf planets",
+      "description": "Масштабированная карликовая планета с крупным спутником.",
+      "dt": 0.01,
+      "steps": 2600,
+      "bodies": [
+        { "name": "Pluto", "mass": 3.0e11, "x": -0.8, "y": 0, "z": 0, "vx": 0, "vy": -0.35, "vz": 0.01 },
+        { "name": "Charon", "mass": 4.0e10, "x": 5.2, "y": 0, "z": 0.06, "vx": 0, "vy": 2.55, "vz": 0.04 }
+      ]
+    }
+  ]
+}
