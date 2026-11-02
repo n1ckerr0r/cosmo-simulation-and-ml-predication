@@ -10,7 +10,7 @@ import (
 	"github.com/n1ckerr0r/cosmo-simulation-and-ml-predictions/modulation/internal/physics"
 )
 
-// Writer экспортирует шаги симуляции в CSV-датасет для ML.
+// Writer exports simulation steps to a CSV dataset for ML.
 type Writer struct {
 	file           *os.File
 	writer         *csv.Writer
@@ -19,7 +19,7 @@ type Writer struct {
 	hasPrevious    bool
 }
 
-// NewWriter создаёт CSV-writer для датасета физической симуляции.
+// NewWriter creates a CSV writer for a physics simulation dataset.
 func NewWriter(path string) (*Writer, error) {
 	if dir := filepath.Dir(path); dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -42,7 +42,7 @@ func NewWriter(path string) (*Writer, error) {
 	return &Writer{file: file, writer: writer}, nil
 }
 
-// Write сохраняет текущий шаг и записывает предыдущий шаг с целевыми координатами следующего шага.
+// Write stores the current step and writes the previous step with the next step's coordinates as targets.
 func (w *Writer) Write(step int, bodies []physics.Body) error {
 	if w.hasPrevious {
 		if err := w.writeMLRows(w.previousStep, w.previousBodies, bodies); err != nil {
@@ -56,7 +56,7 @@ func (w *Writer) Write(step int, bodies []physics.Body) error {
 	return nil
 }
 
-// Close сбрасывает буфер CSV и закрывает файл результата.
+// Close flushes the CSV buffer and closes the output file.
 func (w *Writer) Close() error {
 	w.writer.Flush()
 	if err := w.writer.Error(); err != nil {

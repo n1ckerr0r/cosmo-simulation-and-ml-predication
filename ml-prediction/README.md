@@ -1,29 +1,25 @@
 # ML Prediction
 
-Новая ML-часть обучается на симулированных CSV из `ml-prediction/data`.
-Код умеет читать как обычные `*_dataset.csv`, так и большие датасеты,
-разбитые на `*.csv.parts/`.
+The ML part trains on simulated CSVs placed in `ml-prediction/data` (not stored in git, see `data/README.md`). The code reads both plain `*_dataset.csv` files and large datasets split into `*.csv.parts/`.
 
-## Что Обучается
+## What Is Trained
 
-`src/train_trajectory.py` сравнивает несколько моделей:
+`src/train_trajectory.py` compares several models:
 
-- `velocity_baseline` — физически-информированный one-step baseline;
-- `mean_delta_by_scenario_body` — средний сдвиг по сценарию и телу;
-- `ridge_delta` — ridge-регрессия для сдвига `next_x/y/z`;
-- `polynomial_ridge_delta` — ridge-регрессия с квадратичными признаками.
+- `velocity_baseline` is a physics-informed one-step baseline;
+- `mean_delta_by_scenario_body` is the mean shift per scenario and body;
+- `ridge_delta` is ridge regression for the `next_x/y/z` shift;
+- `polynomial_ridge_delta` is ridge regression with quadratic features.
 
-Метрики сохраняются в `predictions/metrics.json`: MAE, RMSE, R2, max error и
-ошибка радиуса. Лучшие артефакты сохраняются в `models/`, а компактные данные
-для браузера — в `../browser-visualization/data/`.
+Metrics are saved to `predictions/metrics.json`: MAE, RMSE, R2, max error and radius error. The best artifacts are saved to `models/`, and compact browser data to `../browser-visualization/data/`.
 
-## Запуск
+## Running
 
 ```bash
 python3 ml-prediction/src/train_trajectory.py
 ```
 
-Для быстрого локального прогона:
+Quick local run:
 
 ```bash
 python3 ml-prediction/src/train_trajectory.py \
@@ -31,13 +27,12 @@ python3 ml-prediction/src/train_trajectory.py \
   --max-visualization-points 2400
 ```
 
-## Предсказания CSV
+## CSV Predictions
 
-Если нужны отдельные CSV с предсказаниями:
+To produce separate prediction CSVs:
 
 ```bash
 python3 ml-prediction/src/predict_trajectory.py
 ```
 
-Это может создать большие файлы, поэтому браузерная визуализация по умолчанию
-использует компактный JSON-экспорт.
+This can create large files (git-ignored), so the browser visualization uses a compact JSON export by default.

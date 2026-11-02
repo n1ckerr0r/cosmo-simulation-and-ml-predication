@@ -1,9 +1,9 @@
-"""Универсальный 3D-визуализатор траекторий для ML-датасетов modulation.
+"""Universal 3D trajectory visualizer for modulation ML datasets.
 
-Скрипт читает CSV-файлы, созданные Go-симулятором. Для построения графика
-нужны только колонки ``step``, ``body``, ``x``, ``y`` и ``z``. Остальные
-ML-признаки игнорируются, поэтому один и тот же визуализатор подходит для
-двух тел, пролёта массивного тела и систем с несколькими планетами.
+The script reads CSV files produced by the Go simulator. Only the columns
+``step``, ``body``, ``x``, ``y`` and ``z`` are needed to draw the plot. The other
+ML features are ignored, so the same visualizer works for
+two bodies, a massive flyby and systems with several planets.
 """
 
 import argparse
@@ -23,39 +23,39 @@ DEFAULT_DIR = ROOT if ROOT.name == "intermediate-result" else ROOT / "intermedia
 
 
 def parse_args():
-    """Разбирает аргументы командной строки: входной CSV, выходной PNG и заголовок."""
+    """Parse command-line arguments: input CSV, output PNG and title."""
     parser = argparse.ArgumentParser(
-        description="Строит 3D-график траекторий по ML-датасету modulation."
+        description="Draw a 3D trajectory plot from a modulation ML dataset."
     )
     parser.add_argument(
         "--input",
         type=Path,
         required=True,
-        help="CSV-датасет с обязательными колонками: step,body,x,y,z.",
+        help="CSV dataset with the required columns: step,body,x,y,z.",
     )
     parser.add_argument(
         "--output",
         type=Path,
         required=True,
-        help="Путь для сохранения PNG-картинки.",
+        help="Path where the PNG image is saved.",
     )
     parser.add_argument(
         "--title",
         required=True,
-        help="Заголовок графика.",
+        help="Plot title.",
     )
     return parser.parse_args()
 
 
 def read_rows(path):
-    """Читает CSV симулятора и преобразует числовые поля в числа Python."""
+    """Read the simulator CSV and convert numeric fields to Python numbers."""
     rows = []
     with path.open("r", newline="") as f:
         reader = csv.DictReader(f)
         required = {"step", "body", "x", "y", "z"}
         missing = required.difference(reader.fieldnames or [])
         if missing:
-            raise SystemExit(f"В {path} нет обязательных колонок: {sorted(missing)}")
+            raise SystemExit(f"{path} is missing required columns: {sorted(missing)}")
 
         for row in reader:
             rows.append(
@@ -66,13 +66,13 @@ def read_rows(path):
             )
 
     if not rows:
-        raise SystemExit(f"В {path} не найдены строки траекторий")
+        raise SystemExit(f"No trajectory rows found in {path}")
 
     return rows
 
 
 def trajectories_from_rows(rows):
-    """Группирует плоские CSV-строки в серии координат по каждому телу."""
+    """Group flat CSV rows into coordinate series per body."""
     trajectories = defaultdict(lambda: {"step": [], "x": [], "y": [], "z": []})
 
     for row in rows:
@@ -86,7 +86,7 @@ def trajectories_from_rows(rows):
 
 
 def validate_trajectories(trajectories):
-    """Проверяет ограничения для Unity-визуализации и возвращает метрики."""
+    """Check the constraints required by the Unity visualization and return metrics."""
     all_coords = []
     steps = None
     max_delta = 0.0
@@ -96,7 +96,7 @@ def validate_trajectories(trajectories):
         if steps is None:
             steps = body_steps
         elif body_steps != steps:
-            raise SystemExit(f"У тела {body} отличается последовательность шагов")
+            raise SystemExit(f"Body {body} has a different step sequence")
 
         for x, y, z in zip(coords["x"], coords["y"], coords["z"]):
             all_coords.extend([x, y, z])
@@ -110,10 +110,10 @@ def validate_trajectories(trajectories):
     max_coord = max(all_coords)
     if min_coord < -50 or max_coord > 50:
         raise SystemExit(
-            f"Координаты вышли за выбранный куб 100x100: [{min_coord}; {max_coord}]"
+            f"Coordinates left the 100x100 cube: [{min_coord}; {max_coord}]"
         )
     if max_delta > 50:
-        raise SystemExit(f"Слишком большое перемещение между соседними шагами: {max_delta}")
+        raise SystemExit(f"Displacement between adjacent steps is too large: {max_delta}")
 
     return {
         "bodies": len(trajectories),
@@ -125,7 +125,7 @@ def validate_trajectories(trajectories):
 
 
 def set_equal_axes(ax, trajectories):
-    """Выравнивает масштабы осей Matplotlib, чтобы орбиты не искажались."""
+    """Equalize Matplotlib axis scales so orbits are not distorted."""
     xs, ys, zs = [], [], []
     for coords in trajectories.values():
         xs.extend(coords["x"])
@@ -145,7 +145,7 @@ def set_equal_axes(ax, trajectories):
 
 
 def plot_trajectories(trajectories, output_path, title):
-    """Рисует траектории всех тел в одну 3D PNG-картинку."""
+    """Draw the trajectories of all bodies into a single 3D PNG image."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     fig = plt.figure(figsize=(9, 8))
@@ -171,11 +171,11 @@ def plot_trajectories(trajectories, output_path, title):
 
 
 def main():
-    """Запускает полный цикл чтения, проверки, построения графика и вывода метрик."""
+    """Run the full cycle: read, validate, plot and print metrics."""
     args = parse_args()
     if not args.input.exists():
         raise SystemExit(
-            f"Файл {args.input} не найден. Запусти: cd modulation && go run ./cmd/simulator"
+            f"File {args.input} not found. Run: cd modulation && go run ./cmd/simulator"
         )
 
     rows = read_rows(args.input)

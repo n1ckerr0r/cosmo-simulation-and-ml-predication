@@ -1,6 +1,6 @@
 package physics
 
-// KineticEnergy возвращает суммарную кинетическую энергию всех тел.
+// KineticEnergy returns the total kinetic energy of all bodies.
 func KineticEnergy(bodies []Body) float64 {
 	var energy float64
 
@@ -11,13 +11,13 @@ func KineticEnergy(bodies []Body) float64 {
 	return energy
 }
 
-// PotentialEnergy возвращает суммарную попарную гравитационную потенциальную энергию.
+// PotentialEnergy returns the total pairwise gravitational potential energy.
 func PotentialEnergy(bodies []Body) float64 {
 	var energy float64
 
 	for i := 0; i < len(bodies); i++ {
 		for j := i + 1; j < len(bodies); j++ {
-			// Прибавляем константу, чтобы избежать деления на 0
+			// Add a small constant to avoid division by zero
 			r := bodies[j].Position.Sub(bodies[i].Position).Length() + 1e-9
 			energy -= G * bodies[i].Mass * bodies[j].Mass / r
 		}
@@ -26,7 +26,7 @@ func PotentialEnergy(bodies []Body) float64 {
 	return energy
 }
 
-// TotalEnergy возвращает сумму кинетической и потенциальной энергии системы.
+// TotalEnergy returns the sum of the kinetic and potential energy of the system.
 func TotalEnergy(bodies []Body) float64 {
 	return KineticEnergy(bodies) + PotentialEnergy(bodies)
 }

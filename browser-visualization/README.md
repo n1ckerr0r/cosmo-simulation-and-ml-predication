@@ -1,42 +1,34 @@
 # Browser Visualization
 
-Отдельная браузерная визуализация для новой ML-части. Unity-папка
-`vizualization/` не используется и не изменяется.
+A standalone browser visualization for the ML part. The Unity folder `vizualization/` is not used or modified by it.
 
-## Запуск
+## Running
 
-Сначала обучить модели и экспортировать данные:
+First train the models and export the data (`data/trajectories.json` is generated and not stored in git):
 
 ```bash
 python3 ml-prediction/src/train_trajectory.py
 ```
 
-Потом поднять Node.js сервер React-приложения:
+Then start the Node.js server of the React app:
 
 ```bash
 cd browser-visualization
 npm run dev
 ```
 
-Открыть `http://127.0.0.1:8090`.
+Open `http://127.0.0.1:8090`.
 
-## Страницы
+## Pages
 
-### CSV предсказания
+### CSV predictions
 
-Показывает один полный оборот там, где он есть в исходной симуляции.
-`real` берется из CSV только для сравнения. `predicted` строится отдельным
-rollout-режимом: модель получает только начальные тела сценария и дальше сама
-шагает по траектории до конца оборота.
+Shows one full revolution where the source simulation has one. `real` comes from the CSV for comparison only. `predicted` is built in a separate rollout mode: the model receives only the scenario's initial bodies and then steps along the trajectory on its own to the end of the revolution.
 
-Для сценариев без замкнутой орбиты интерфейс показывает весь доступный пролёт и
-помечает его как открытую траекторию.
+For scenarios without a closed orbit the UI shows the whole available flyby and marks it as an open trajectory.
 
-### Реальные системы
+### Real systems
 
-Показывает каталог масштабированных известных систем: внутренняя Солнечная
-система, Земля-Луна, Юпитер и галилеевы спутники, TRAPPIST-1, Alpha Centauri AB,
-Pluto-Charon. Это учебные пресеты, а не точные эфемериды NASA.
+Shows a catalog of scaled known systems: the inner Solar System, Earth-Moon, Jupiter and the Galilean moons, TRAPPIST-1, Alpha Centauri AB, Pluto-Charon. These are educational presets, not exact NASA ephemerides.
 
-В сцене доступны 3D-камера, виды XY/XZ/YZ, масштаб, циклы, переключатели слоёв,
-редактирование тел и быстрый прогноз по начальным условиям.
+The scene offers a 3D camera, XY/XZ/YZ views, zoom, cycles, layer toggles, body editing and a quick forecast from initial conditions. The UI labels are currently in Russian.

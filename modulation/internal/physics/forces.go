@@ -1,9 +1,9 @@
 package physics
 
-// G — гравитационная постоянная, используемая в симуляции.
+// G is the gravitational constant used in the simulation.
 const G = 6.67430e-11
 
-// CalculateAccelerations возвращает гравитационное ускорение для каждого тела.
+// CalculateAccelerations returns the gravitational acceleration of each body.
 func CalculateAccelerations(bodies []Body) []Vector {
 
 	n := len(bodies)
@@ -11,19 +11,19 @@ func CalculateAccelerations(bodies []Body) []Vector {
 
 	for i := range n {
 		for j := i + 1; j < n; j++ {
-			// Расстояние между планетами
+			// Distance between the bodies
 			posDiff := bodies[j].Position.Sub(bodies[i].Position)
 
-			// Прибавляем маленько число для предовращения деления на ноль
+			// Add a small number to prevent division by zero
 			dist := posDiff.Length() + 1e-9
 
-			// Подсчет силы по закону всемирного тяготения
+			// Compute the force using the law of universal gravitation
 			forceMag := G * bodies[i].Mass * bodies[j].Mass / (dist * dist)
 
-			// Нормализованный вектор направления
+			// Normalized direction vector
 			direction := posDiff.Mul(1 / dist)
 
-			// Нормализованная сила
+			// Normalized force
 			force := direction.Mul(forceMag)
 
 			newAccelerations[i] = newAccelerations[i].Add(force.Mul(1 / bodies[i].Mass))

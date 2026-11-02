@@ -1,19 +1,19 @@
 package physics
 
-// Step продвигает все тела на один шаг времени с учётом текущих ускорений.
+// Step advances all bodies by one time step using their current accelerations.
 func Step(bodies []Body, dt float64) []Body {
 	n := len(bodies)
 
 	for i := 0; i < n; i++ {
 		b := &bodies[i]
 
-		// Используем формулу равноускоренного движения
+		// Use the uniformly accelerated motion formula
 		b.Position = b.Position.Add(b.Velocity.Mul(dt)).Add(b.Acceleration.Mul(0.5 * dt * dt))
 	}
 
 	newAcceleration := CalculateAccelerations(bodies)
 
-	// Считаем новые ускорения
+	// Compute the new accelerations
 	for i := 0; i < n; i++ {
 		b := &bodies[i]
 

@@ -1,140 +1,69 @@
-# 3D визуализация движения тел (Unity)
+# Unity 3D Visualization
 
-## Описание проекта
+A Unity project that plays back a CSV with true and predicted body coordinates. The visualization does not compute physics: it reads a ready-made CSV from `Assets/StreamingAssets/` and plays the trajectories. The CSV is not stored in the repository; provide your own.
 
-Данный проект представляет собой систему визуализации движения материальных точек в трёхмерном пространстве на основе заранее подготовленных данных. Основной задачей является отображение изменения положения тел во времени и сравнение реальных координат с предсказанными значениями.
+## CSV Format
 
-Приложение не выполняет физических расчётов, а использует входные данные и отображает их в виде динамической сцены.
-
-
-
-## Используемые технологии
-
-* Unity (3D) — среда разработки и визуализации
-* C# — основной язык программирования
-* CSV (TXT) — формат входных данных
-* Стандартные компоненты Unity:
-
-  * GameObject
-  * Transform
-  * Time.deltaTime
-  * динамическое создание примитивов (Sphere)
-
-
-
-## Структура проекта
-
-### MotionRecord.cs
-
-Класс, представляющий одну запись данных.
-
-Содержит:
-
-* simId — идентификатор симуляции
-* step — временной шаг
-* body — идентификатор тела
-* truePosition — реальные координаты
-* predPosition — предсказанные координаты
-
-Используется для хранения и передачи данных внутри приложения.
-
-
-
-### MotionVisualizer.cs
-
-Основной скрипт, отвечающий за работу приложения.
-
-Выполняет следующие функции:
-
-#### Загрузка данных
-
-* Читает CSV-файл из папки StreamingAssets
-* Парсит строки файла
-* Фильтрует данные по выбранной симуляции
-* Формирует список записей MotionRecord
-
-#### Создание объектов
-
-* Для каждого тела создаются два объекта:
-
-  * Body_X_True — отображает реальные координаты (зелёный цвет)
-  * Body_X_Pred — отображает предсказанные координаты (красный цвет)
-* Объекты создаются автоматически через код
-
-#### Воспроизведение движения
-
-* Движение реализовано через обновление позиций объектов по временным шагам
-* Используется таймер (Time.deltaTime)
-* Поддерживается управление скоростью воспроизведения
-
-
-
-## Формат входных данных
-
-Файл должен находиться в папке:
-
-Assets/StreamingAssets/
-
-Формат CSV:
-
+```csv
 sim_id,step,body,x_true,y_true,z_true,x_pred,y_pred,z_pred,model_name
+```
 
-Где:
+Required columns: `sim_id`, `step`, `body`, `x_true`, `y_true`, `z_true`, `x_pred`, `y_pred`, `z_pred`. The parser uses column names, so column order may vary.
 
-* sim_id — номер симуляции
-* step — временной шаг
-* body — номер тела
-* x_true, y_true, z_true — реальные координаты
-* x_pred, y_pred, z_pred — предсказанные координаты
+## Quick Start
 
+1. Open the `vizualization/` folder in Unity `6000.4.2f1`.
+2. Put your CSV at `Assets/StreamingAssets/ml_pred.csv`.
+3. Create an empty `GameObject`.
+4. Add the `MotionVisualizer` component.
+5. Set `File Name = ml_pred.csv` and `Selected Sim Id`.
+6. Run the scene.
 
+The script creates spheres, trails, a camera and a directional light if they are missing from the scene.
 
-## Принцип работы
+## C# Demo API
 
-1. При запуске сцены:
+`MotionVisualizer` methods can be wired to Unity UI Buttons, called from another script, or used from Timeline/presentation scripts:
 
-   * загружается файл с данными
-   * выполняется парсинг
-   * определяется набор временных шагов
+```csharp
+public class DemoLauncher : MonoBehaviour
+{
+	[SerializeField] private MotionVisualizer visualizer;
 
-2. Создаются объекты для первого шага
+	public void ShowFirstScenario()
+	{
+		visualizer.LoadDemoVisualization(1, "ml_pred.csv");
+		visualizer.SetStepSkip(20);
+		visualizer.SetPlaybackSpeed(30f);
+		visualizer.PlayPlayback();
+	}
+}
+```
 
-3. Запускается воспроизведение:
+Available methods:
 
-   * на каждом шаге обновляются позиции объектов
-   * отображается изменение положения тел во времени
+- `LoadDemoVisualization(int simId, string csvFileName)`
+- `SelectSimulation(int simId)`
+- `PlayPlayback()`, `PausePlayback()`, `TogglePlayback()`, `RestartPlayback()`
+- `SeekToProgress(float normalizedProgress)`
+- `SeekToStepIndex(int stepIndex)`
+- `SetPlaybackSpeed(float stepsPerSecond)`
+- `SetStepSkip(int skip)`
+- `SetTrueLayerVisible(bool visible)`
+- `SetPredictedLayerVisible(bool visible)`
 
+## Runtime Controls
 
-## Настраиваемые параметры
+- `Space` - play/pause
+- `R` - restart
+- `Left/Right Arrow` - step back/forward
+- `1`/`2` - pick a simulation
 
-Основные параметры доступны в Inspector:
+A small `OnGUI` demo panel is also available; disable it with `Show Demo Panel`.
 
-* File Name — имя файла с данными
-* Selected Sim Id — выбор симуляции
-* Visual Scale — масштаб отображения координат
-* Step Duration — интервал между шагами
-* Step Skip — ускорение воспроизведения
-* True Sphere Size — размер объектов для реальных координат
-* Pred Sphere Size — размер объектов для предсказанных координат
+## Implementation Notes
 
-
-## Особенности реализации
-
-* Все объекты создаются автоматически без ручной настройки сцены
-* Поддерживается выбор одной из симуляций, содержащихся в файле
-* Используется масштабирование координат для корректного отображения больших значений
-* Реальные и предсказанные данные визуально различаются по цвету
-
-
-
-## Результат
-
-В результате работы реализована 3D-сцена, в которой:
-
-* отображаются положения тел
-* реализовано воспроизведение их движения во времени
-* обеспечено наглядное сравнение реальных и предсказанных координат
-
-Проект может использоваться для визуального анализа данных и оценки качества предсказаний моделей.
-
-
+- Data is indexed as `step -> records`, so playback does not run a LINQ search over the whole CSV every frame.
+- The CSV is read as a stream via `StreamReader`.
+- Malformed rows are skipped with a warning in the Unity Console.
+- Objects and trails are recreated when the simulation changes, with no manual scene cleanup.

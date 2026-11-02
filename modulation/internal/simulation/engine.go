@@ -2,13 +2,13 @@ package simulation
 
 import "github.com/n1ckerr0r/cosmo-simulation-and-ml-predictions/modulation/internal/physics"
 
-// Engine хранит изменяемое состояние тел и шаг времени для запуска симуляции.
+// Engine holds the mutable body state and the time step used to run a simulation.
 type Engine struct {
 	Bodies []physics.Body
 	Dt     float64
 }
 
-// NewEngine создаёт движок симуляции для заданных тел и шага времени.
+// NewEngine creates a simulation engine for the given bodies and time step.
 func NewEngine(bodies []physics.Body, dt float64) *Engine {
 	return &Engine{
 		Bodies: bodies,
@@ -16,7 +16,7 @@ func NewEngine(bodies []physics.Body, dt float64) *Engine {
 	}
 }
 
-// Run выполняет заданное количество шагов интегрирования и вызывает callback после каждого шага.
+// Run performs the given number of integration steps and calls the callback after each step.
 func (e *Engine) Run(
 	steps int,
 	stepFunc func([]physics.Body, float64) []physics.Body,

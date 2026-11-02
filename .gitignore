@@ -26,6 +26,18 @@ go.work.sum
 
 # env file
 .env
+.env.*
+!.env.example
+
+# Local runtimes and caches
+.cache/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Editor/IDE
 .idea/
@@ -33,6 +45,13 @@ go.work.sum
 
 # ml
 .ipynb_checkpoints/
+ml-prediction/models/*.tmp
+ml-prediction/predictions/**/*.tmp
+
+# Browser visualization
+browser-visualization/node_modules/
+browser-visualization/.vite/
+browser-visualization/dist/
 
 # Unity
 [Ll]ibrary/
@@ -55,3 +74,14 @@ MemoryCaptures/
 
 # Nixos
 shell.nix
+
+# Generated data (never stored in the repository)
+*.csv
+*.csv.parts/
+ml-prediction/data/split_manifest.json
+ml-prediction/predictions/rollout/
+browser-visualization/data/trajectories.json
+modulation/intermediate-result/
+vizualization/Assets/StreamingAssets/
+results/
+vizualization/Assets/StreamingAssets.meta

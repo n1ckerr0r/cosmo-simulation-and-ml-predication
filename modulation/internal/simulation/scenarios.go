@@ -6,10 +6,10 @@ import (
 	"github.com/n1ckerr0r/cosmo-simulation-and-ml-predictions/modulation/internal/physics"
 )
 
-// unitMass нормализует массы сценариев, чтобы произведение G*mass оставалось удобным в формулах.
+// unitMass normalizes scenario masses so that the product G*mass stays convenient in formulas.
 const unitMass = 1 / physics.G
 
-// Scenario содержит все входные данные для запуска и экспорта одной симуляции.
+// Scenario holds all inputs needed to run and export one simulation.
 type Scenario struct {
 	Name            string
 	OutputPath      string
@@ -21,7 +21,7 @@ type Scenario struct {
 	Bodies          []physics.Body
 }
 
-// ProjectScenarios возвращает подготовленный набор примеров для модуля modulation.
+// ProjectScenarios returns the prepared set of example scenarios for the modulation module.
 func ProjectScenarios() []Scenario {
 	mass := 20 * unitMass
 	sunMass := 90 * unitMass
@@ -207,7 +207,7 @@ func sunEarthMoonBodies() []physics.Body {
 	}
 }
 
-// ApplyVelocityDamping уменьшает скорость тел относительно центра масс.
+// ApplyVelocityDamping reduces body velocities relative to the center of mass.
 func ApplyVelocityDamping(bodies []physics.Body, damping float64) {
 	if damping <= 0 {
 		return
@@ -228,7 +228,7 @@ func ApplyVelocityDamping(bodies []physics.Body, damping float64) {
 	}
 }
 
-// ApplyFixedBodies закрепляет выбранные тела в их начальном состоянии из сценария.
+// ApplyFixedBodies pins the selected bodies to their initial scenario state.
 func ApplyFixedBodies(bodies []physics.Body, scenario Scenario) {
 	for _, bodyIndex := range scenario.FixedBodies {
 		if bodyIndex < 0 || bodyIndex >= len(bodies) {
@@ -240,7 +240,7 @@ func ApplyFixedBodies(bodies []physics.Body, scenario Scenario) {
 	}
 }
 
-// PrepareBodies копирует тела и инициализирует их векторы ускорения.
+// PrepareBodies copies the bodies and initializes their acceleration vectors.
 func PrepareBodies(bodies []physics.Body) []physics.Body {
 	prepared := make([]physics.Body, len(bodies))
 	copy(prepared, bodies)
